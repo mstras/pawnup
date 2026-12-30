@@ -81,6 +81,7 @@ There are 15 sets with 31 lines. For each one, **walk through** it with notes on
 - **Endings to finish.** Two rooks, a queen, one rook, or a single extra pawn.
 - **Play a friend** with a link or a 4-letter code. You can offer a draw, ask to take a move back, or play again with colors swapped.
 - **No clocks.** Every game waits for you.
+- **Day and night looks.** It follows your device, or you can choose one in Settings.
 
 It works on phones, tablets and computers. Tap or drag pieces, or use the arrow keys and Enter.
 

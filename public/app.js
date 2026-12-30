@@ -13,8 +13,10 @@ const store = {
 };
 let token = store.get('token');
 if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set('token', token); }
-const prefs = Object.assign({ guide: 'full', names: true, marks: true, sound: true }, store.get('prefs', {}));
-const setPref = (k, v) => { prefs[k] = v; store.set('prefs', prefs); render(); think(); };
+const prefs = Object.assign({ guide: 'full', names: true, marks: true, sound: true, look: 'auto' }, store.get('prefs', {}));
+const applyLook = () => { const r = document.documentElement; if (prefs.look === 'auto') delete r.dataset.theme; else r.dataset.theme = prefs.look; document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = (prefs.look === 'auto' ? m.media.includes('dark') : prefs.look === 'dark') ? '#24152F' : '#F5CE62'; }); };
+applyLook();
+const setPref = (k, v) => { prefs[k] = v; store.set('prefs', prefs); if (k === 'look') applyLook(); render(); think(); };
 let version = '';
 
 /* ---------- the engine ---------- */
@@ -364,6 +366,7 @@ const settingsHtml = () => { const c = cur(); return `<h2>${c ? 'Menu' : 'Settin
   <div><b>Guide</b>${seg('p-guide', prefs.guide, [['full', 'Always on'], ['ask', 'When I ask'], ['off', 'Off']])}</div>
   <div><b>Names on pieces</b>${seg('p-names', prefs.names, [['true', 'Show'], ['false', 'Hide']])}</div>
   <div><b>Mark safe and risky squares</b>${seg('p-marks', prefs.marks, [['true', 'Yes'], ['false', 'No']])}</div>
+  <div><b>Look</b>${seg('p-look', prefs.look, [['auto', 'Match my device'], ['light', 'Day'], ['dark', 'Night']])}</div>
   <div><b>Sound</b>${seg('p-sound', prefs.sound, [['true', 'On'], ['false', 'Off']])}</div></div>
   <button class="btn" data-act="marks">What the markings mean</button>
   ${!c ? `<label class="field">Your name<input data-name value="${esc(store.get('name', ''))}" maxlength="18"></label>` : c.kind === 'solo' ? '<h3>This game</h3><div class="btns"><button class="btn" data-act="setup">New game</button><button class="btn" data-act="rematch">Start this one over</button></div>' : `<h3>This game</h3><div class="btns">${!c.over && c.moves.length ? '<button class="btn" data-act="draw">Offer a draw</button><button class="btn danger" data-act="resign">Resign</button>' : ''}<button class="btn danger" data-act="leave">Leave the game</button></div>`}`; };

@@ -1,6 +1,6 @@
 {
   "name": "pawnup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Self-hosted chess for people who are learning",
   "type": "module",
   "private": true,
