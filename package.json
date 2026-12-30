@@ -1,0 +1,11 @@
+{
+  "name": "pawnup",
+  "version": "0.1.0",
+  "description": "Self-hosted chess for people who are learning",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": { "start": "node server/index.js", "test": "node test/rules.js && node test/content.js && node test/coach.js && node test/tables.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0" }
+}

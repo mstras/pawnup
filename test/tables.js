@@ -1,0 +1,14 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { Tables } from '../server/tables.js';
+const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); }, no = (f, m) => { try { f(); } catch { return; } throw new Error(m + ' should be refused'); };
+const dir = mkdtempSync(join(tmpdir(), 'pawnup-')), T = new Tables(dir); await T.load();
+const A = 'a'.repeat(16), B = 'b'.repeat(16), t = T.create(A, 'Ann', { color: 'w' }), play = (k, u) => T.act(t, k, { type: 'move', u, n: t.moves.length });
+no(() => play(A, 'e2e4'), 'moving before anyone joins'); T.join(t.code.toLowerCase(), B, 'Bo'); no(() => T.join(t.code, 'c'.repeat(16), 'Cy'), 'a third player');
+no(() => play(B, 'e7e5'), 'black first'); no(() => play(A, 'e2e5'), 'an illegal move'); play(A, 'f2f3'); play(B, 'e7e5');
+T.act(t, B, { type: 'offer', kind: 'undo' }); no(() => T.act(t, B, { type: 'reply', yes: true }), 'answering your own request'); T.act(t, A, { type: 'reply', yes: true }); eq(t.moves, ['f2f3'], 'take back');
+play(B, 'e7e5'); play(A, 'g2g4'); play(B, 'd8h4'); eq(t.over, { result: 'b', why: 'checkmate' }, 'mate'); no(() => play(A, 'a2a3'), 'moving after the end');
+if (JSON.stringify(T.view(t, A)).includes(B)) throw new Error('a private token leaked');
+T.act(t, A, { type: 'again' }); eq([T.seat(t, A), t.wins], ['b', { w: 1, b: 0 }], 'swap sides');
+T.flush(); const U = new Tables(dir); await U.load(); eq(U.all.get(t.code).game, 2, 'saved');
+writeFileSync(join(dir, 'tables.json'), '{oops'); const V = new Tables(dir); const ce = console.error; console.error = () => {}; await V.load(); console.error = ce; eq(V.all.size, 0, 'damaged file');
+console.log('Tables: ok');
