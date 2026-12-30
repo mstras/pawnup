@@ -86,7 +86,7 @@ It works on phones, tablets and computers. Tap or drag pieces, or use the arrow 
 
 ## Install
 
-You need Docker with Compose. The image runs on `amd64` and `arm64`.
+You need Docker with Compose. The image runs on `amd64` and `arm64`. This downloads the [sample compose file](compose.example.yaml) and [settings file](.env.example), then starts the game:
 
 ```sh
 mkdir pawnup && cd pawnup
@@ -130,7 +130,6 @@ These go in `.env`:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `PAWNUP_VERSION` | `0.1.0` | Image version to run. `latest` follows the main branch. |
 | `PAWNUP_PORT` | `8237` | Port on the host |
 | `PAWNUP_PASSWORD` | none | One shared password for everyone. Set it if the game is reachable from the internet. |
 | `PAWNUP_DATA` | `./data` | Where games between friends are saved |
@@ -142,11 +141,13 @@ These go in `.env`:
 
 ## Updating and backups
 
-Change `PAWNUP_VERSION` in `.env`, then:
+The sample compose file uses the `latest` image, so updating is one command:
 
 ```sh
 docker compose pull && docker compose up -d
 ```
+
+To stay on one version instead, change `latest` in `compose.yaml` to a release number, such as `0.1.0`.
 
 What's saved where:
 

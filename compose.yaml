@@ -1,6 +1,6 @@
 services:
   pawnup:
-    image: ghcr.io/mstras/pawnup:0.1.0
+    image: ghcr.io/mstras/pawnup:latest
     build: .   # used only with "docker compose up --build"
     container_name: pawnup
     restart: unless-stopped
