@@ -10,7 +10,7 @@
 
 Pawn Up starts at "this is a pawn" and goes all the way to full games, with a guide beside you that explains itself in plain English. If you already play, use it to learn openings like the Queen's Gambit, with the reasons behind the moves.
 
-[Lessons](#lessons-from-zero) | [The guide](#a-guide-that-explains-itself) | [Openings](#openings) | [Playing](#play-and-practice) | [Install](#install) | [Settings](#settings) | [Updating](#updating-and-backups) | [Questions](#questions) | [Development](#development)
+[Lessons](#lessons-from-zero) | [The guide](#a-guide-that-explains-itself) | [Openings](#openings) | [Playing](#play-and-practice) | [Game recap](#game-recap) | [Install](#install) | [Settings](#settings) | [Updating](#updating-and-backups) | [Questions](#questions) | [Development](#development)
 
 ## Lessons from zero
 
@@ -64,7 +64,7 @@ There are 15 sets with 31 lines. For each one, **walk through** it with notes on
 
 ## Play and practice
 
-![Choosing an opponent on a phone, and a key moment from a finished game on a laptop](docs/review.png)
+![Choosing an opponent on a phone, and quizzing yourself on a finished game on a laptop](docs/review.png)
 
 **Five computer players**
 
@@ -76,7 +76,6 @@ There are 15 sets with 31 lines. For each one, **walk through** it with notes on
 | Juno | Sharp. Spots forks and pins, and knows her openings. |
 | Magnolia | The hardest here. Thinks for a few seconds. |
 
-- **Key moments.** After a game, go back to up to three moves that cost you the most and find something better.
 - **Small games.** A pawns-only race, games with fewer pieces, and a full game with a head start.
 - **Endings to finish.** Two rooks, a queen, one rook, or a single extra pawn.
 - **Play a friend** with a link or a 4-letter code. You can offer a draw, ask to take a move back, or play again with colors swapped.
@@ -84,6 +83,20 @@ There are 15 sets with 31 lines. For each one, **walk through** it with notes on
 - **Day and night looks.** It follows your device, or you can choose one in Settings.
 
 It works on phones, tablets and computers. Tap or drag pieces, or use the arrow keys and Enter.
+
+## Game recap
+
+![A game recap on a laptop, with who was ahead and a list of better moves, and one of those moves on a phone](docs/recap.png)
+
+When a game ends, press **See the game recap**. Pawn Up checks each of your moves and shows where another one was clearly better.
+
+- **Your move beside the better one,** as a red and a green arrow, with what your move cost and what the better one does.
+- **Play the better move** to see how the game could have gone on.
+- **Who was ahead,** as a line through the game. Tap a dot to jump to that move.
+- **Quiz yourself** instead, and find the better moves on your own.
+- **Good moves you found,** so it isn't all mistakes.
+
+Checking a long game takes up to half a minute, in your browser. The recap of your last game stays on the home page. It works for games with friends too.
 
 ## Install
 
@@ -155,7 +168,7 @@ What's saved where:
 | What | Where |
 | --- | --- |
 | Games with friends | `tables.json` in the data folder. Games untouched for 60 days are removed. |
-| Lesson progress, openings learned, settings, and your game against the computer | Each person's own browser. They don't follow you to another device. |
+| Lesson progress, openings learned, settings, your game against the computer, and your last recap | Each person's own browser. They don't follow you to another device. |
 
 To back up the server side, copy the data folder.
 

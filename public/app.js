@@ -86,7 +86,7 @@ addEventListener('pointerdown', () => { try { ac ||= new AudioContext(); if (ac.
 // What the tapped board does depends on the page: { g, side, act(uci), tap(square) }.
 let ctx = null, sel = null, slide = null, danger = false;
 const MARK = { safe: 'safe', take: 'you can take this', risk: 'you would lose this piece here' };
-function board(g, { flip = false, hi = [], arrows = [], stars = [], last = null, warnSq = [], live = true, showMarks = true, marked = null } = {}) {
+function board(g, { flip = false, hi = [], arrows = [], stars = [], last = null, warnSq = [], live = true, names = false, showMarks = true, marked = null } = {}) {
   const from = sel != null && live ? sel : marked, ts = new Map(from != null ? targets(g, from).map(t => [t.to, t]) : []), bad = new Set(danger && ctx?.game ? attackedBy(g, ctx.side === 'w' ? BLACK : WHITE) : []);
   const H = new Set(hi.map(sq)), S = new Set(stars.map(sq)), W = new Set(warnSq), L = last ? [sq(last), sq(last.slice(2))] : [], chk = !g.race && g.king[g.turn >> 3] >= 0 && g.inCheck() ? g.king[g.turn >> 3] : -1;
   let out = '';
@@ -95,7 +95,7 @@ function board(g, { flip = false, hi = [], arrows = [], stars = [], last = null,
     const cls = ['s', ((s & 7) + (s >> 4)) & 1 ? 'l' : 'd', from === s && 'sel', H.has(s) && 'hi', L.includes(s) && 'last', chk === s && 'chk', bad.has(s) && 'bad'].filter(Boolean).join(' ');
     out += `<${live ? 'button type="button" data-act="sq"' : 'div'} class="${cls}" data-s="${n}"${live ? ` tabindex="${n === focusSq ? 0 : -1}" aria-label="${n}${p ? `, ${p & 8 ? 'black' : 'white'} ${KIND[ch.toLowerCase()]}` : ''}${t ? `, ${MARK[kind] || 'can go here'}` : ''}${S.has(s) ? ', star' : ''}${W.has(s) ? ', in danger' : ''}"` : ''}>`
       + (f === 0 ? `<i class="rk">${(s >> 4) + 1}</i>` : '') + (r === 0 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : '')
-      + (p ? piece(ch) + (prefs.names && live && typeOf(p) > 1 ? `<span class="nm ${p & 8 ? 'b' : ''}">${KIND[ch.toLowerCase()]}</span>` : '') : '')
+      + (p ? piece(ch) + (prefs.names && (live || names) && typeOf(p) > 1 ? `<span class="nm ${p & 8 ? 'b' : ''}">${KIND[ch.toLowerCase()]}</span>` : '') : '')
       + (S.has(s) ? '<svg class="star" viewBox="0 0 100 100"><path d="M50 12l11 26 28 2-21 18 6 28-24-15-24 15 6-28-21-18 28-2z"/></svg>' : '')
       + (kind ? `<span class="mk ${kind}"></span>` : '') + (W.has(s) ? '<span class="al">!</span>' : '') + `</${live ? 'button' : 'div'}>`;
   }
@@ -136,7 +136,7 @@ function gameNow(c, extra = pend) { const key = [c.fen, c.race, ...c.moves, extr
 const guideOn = () => prefs.guide !== 'off' && !(route()[0] === 't' && V && !V.guide);
 const posKey = c => [c.kind, c.fen, ...c.moves].join();
 
-function newGame(o) { S = { fen: START, race: false, me: 'w', level: 1, moves: [], over: null, at: Date.now(), ...o }; shown = null; pend = null; warned = null; sel = null; saveGame(); review = null; go('play'); }
+function newGame(o) { S = { fen: START, race: false, me: 'w', level: 1, moves: [], over: null, at: Date.now(), ...o }; shown = null; pend = null; warned = null; sel = null; saveGame(); go('play'); }
 // Work out whatever the current position needs: the guide's advice, or the computer's move.
 async function think() {
   const c = cur(); if (!c || c.over || pend || (c.kind === 'friend' && (!V.w || !V.b))) return;
@@ -167,13 +167,14 @@ function commit() {
   if (c.kind === 'friend') { say({ type: 'move', u, n: V.moves.length }); return render(); }
   pend = null; S.moves.push(u); settle(); render(); think(); finish();
 }
+function keepPast() { const c = cur(); if (!c?.over || c.race || c.moves.length < 6) return; past = { fen: c.fen, race: c.race, moves: [...c.moves], me: c.side, over: c.over, foe: who(c), table: c.kind === 'friend' ? V.code : null }; store.set('past', past); }
 const OVER = { checkmate: 'Checkmate', stalemate: 'Stalemate', material: 'Not enough pieces', fifty: 'Fifty quiet moves', repetition: 'The same position three times', race: 'Pawn home', stuck: 'No moves left', resign: 'Resigned', agreed: 'Agreed' };
-function finish() { const c = cur(); if (!c?.over) return; const key = posKey(c) + (V?.game || ''); if (shown === key) return; shown = key; if (c.over.result === c.side) click('win'); setTimeout(() => { if (cur()?.over && shown === key) sheet(resultHtml(), { kind: 'result' }); }, 900); }
+function finish() { const c = cur(); if (!c?.over) return; const key = posKey(c) + (V?.game || ''); if (shown === key) return; shown = key; keepPast(); if (c.over.result === c.side) click('win'); setTimeout(() => { if (cur()?.over && shown === key) sheet(resultHtml(), { kind: 'result' }); }, 900); }
 function resultHtml() {
   const c = cur(), o = c.over, won = o.result === c.side, them = c.kind === 'solo' ? PLAYERS[S.level - 1].name : V[c.side === 'w' ? 'b' : 'w']?.name || 'Your friend';
   const why = { checkmate: won ? 'Their king is under attack and has nowhere to go.' : 'Your king was under attack with no way out. Look back at the moments that led here.', stalemate: 'The player to move isn\'t in check but has no legal move, so nobody wins.', material: 'Neither side has enough pieces left to give checkmate.', fifty: 'Fifty moves each went by with no capture and no pawn move.', repetition: 'The same position came up three times.', race: won ? 'Your pawn got across first.' : 'Their pawn got across first.', stuck: 'Every pawn is blocked, so nobody wins.', resign: won ? `${esc(them)} gave up the game.` : 'You gave up the game.', agreed: 'You both agreed to a draw.' }[o.why];
   return `<h2 class="${won ? 'win' : ''}">${o.result === 'draw' ? 'It\'s a draw' : won ? 'You win!' : `${esc(them)} wins`}</h2><p><b>${OVER[o.why]}.</b> ${why}</p>
-    <div class="btns">${!c.race && c.moves.length > 5 ? `<button class="btn ${won ? '' : 'main'}" data-act="review">See the key moments</button>` : ''}<button class="btn ${won || c.race ? 'main' : ''}" data-act="${c.kind === 'solo' ? 'rematch' : 'again'}">Play again</button>${c.kind === 'solo' && won && S.level < 5 && S.fen === START ? `<button class="btn" data-act="harder">Try ${PLAYERS[S.level].name} next</button>` : ''}<button class="btn" data-act="close">Look at the board</button></div>`;
+    <div class="btns">${!c.race && c.moves.length > 5 ? `<button class="btn ${won ? '' : 'main'}" data-act="review">See the game recap</button>` : ''}<button class="btn ${won || c.race ? 'main' : ''}" data-act="${c.kind === 'solo' ? 'rematch' : 'again'}">Play again</button>${c.kind === 'solo' && won && S.level < 5 && S.fen === START ? `<button class="btn" data-act="harder">Try ${PLAYERS[S.level].name} next</button>` : ''}<button class="btn" data-act="close">Look at the board</button></div>`;
 }
 
 const HOW = {
@@ -189,7 +190,7 @@ function lastWords(c) {
 }
 function guideHtml(c, g) {
   const st = (t, p = '', b = '') => `<div class="say"><p class="st">${t}</p>${p ? `<p>${p}</p>` : ''}</div>${b ? `<div class="btns">${b}</div>` : ''}`;
-  if (c.over) return st(c.over.result === 'draw' ? 'It\'s a draw' : c.over.result === c.side ? 'You win!' : `${esc(who(c))} wins`, `${OVER[c.over.why]}.`, `${!c.race && c.moves.length > 5 ? '<button class="btn main" data-act="review">Key moments</button>' : ''}<button class="btn" data-act="${c.kind === 'solo' ? 'rematch' : 'again'}">Play again</button>`);
+  if (c.over) return st(c.over.result === 'draw' ? 'It\'s a draw' : c.over.result === c.side ? 'You win!' : `${esc(who(c))} wins`, `${OVER[c.over.why]}.`, `${!c.race && c.moves.length > 5 ? '<button class="btn main" data-act="review">Game recap</button>' : ''}<button class="btn" data-act="${c.kind === 'solo' ? 'rematch' : 'again'}">Play again</button>`);
   if (c.kind === 'friend' && V.offer) return V.offer.by === c.side ? st('Waiting for an answer', V.offer.kind === 'draw' ? 'You offered a draw.' : 'You asked to take back a move.') : st(V.offer.kind === 'draw' ? `${esc(who(c))} offers a draw` : `${esc(who(c))} wants to take back a move`, V.offer.kind === 'draw' ? 'If you accept, the game ends and nobody wins.' : '', '<button class="btn main" data-act="yes">Accept</button><button class="btn" data-act="no">No thanks</button>');
   if (warned) return st('Wait a moment', esc(warned.text), '<button class="btn main" data-act="unplay">Take it back</button><button class="btn" data-act="keep">Keep my move</button>');
   if (pend) return st(prefs.guide === 'full' && guideOn() ? 'Checking your move' : 'Sending your move');
@@ -244,6 +245,7 @@ function home() {
     <div class="home-main">${live ? '<a class="btn main wide" href="#play">Go back to your game</a>' : ''}${t ? `<a class="btn wide" href="#t/${t}">Game with a friend, ${esc(t)}</a>` : ''}
       <div class="choice"><div><h2>Learn from zero</h2><p>${all ? 'All done. Look back over any lesson.' : begun ? `${done.length} of ${LESSONS.length} lessons finished.` : `${basics.length} short lessons on a real board, then a few more when you're ready.`}</p></div><a class="btn ${live || all ? '' : 'main'}" href="#learn/${LESSONS[Math.max(0, next)].id}">${all ? 'Review' : done.length ? 'Continue' : 'Start here'}</a></div>
       <div class="choice"><div><h2>Play the computer</h2><p>Five opponents, from gentle to tough, with a guide beside you.</p></div><button class="btn ${!live && all ? 'main' : ''}" data-act="setup">Play</button></div>
+      ${past?.over && past.moves?.length ? `<div class="choice"><div><h2>Your last game</h2><p>Against ${esc(past.foe || 'a friend')}. See which moves would have been better.</p></div><button class="btn" data-act="lastgame">Recap</button></div>` : ''}
       <div class="choice"><div><h2>Practice</h2><p>Small games with fewer pieces, and endings to finish.</p></div><a class="btn" href="#practice">Practice</a></div>
       <div class="choice"><div><h2>Openings</h2><p>Know the basics already? Learn the Queen's Gambit, the Sicilian and more, move by move.${ln ? ` ${ln} of ${tot} lines learned.` : ''}</p></div><a class="btn" href="#openings">Explore</a></div>
       <div class="choice col"><div><h2>Play a friend</h2><p>Each of you on your own phone or computer. No clock.</p></div><div class="friends"><button class="btn" data-act="host">Start a game</button><form data-form="join"><input name="code" maxlength="4" placeholder="Code" aria-label="Game code" autocapitalize="characters" autocomplete="off" required><button class="btn">Join</button></form></div></div>
@@ -327,25 +329,59 @@ function tryLine(o, l, u) {
   if (walk.hint) walk.slips++; walk.msg = ''; walk.hint = 0; slide = u; walk.n++; click('move'); if (walk.n >= l.moves.length) learned(l); else autoReply(l); render();
 }
 
-/* ---------- key moments ---------- */
-let review = null, past = store.get('past'); // the finished game being looked over
+/* ---------- the recap after a game ---------- */
+// view: 'all' (the whole game), 'one' (your move beside the better one) or 'quiz' (find it yourself)
+let review = null, past = store.get('past');
+const SIZE = ['', 'Small slip', 'Mistake', 'Turning point'];
 function startReview() {
-  const c = past; const key = posKey({ ...c, kind: 'r' }); if (review?.key === key) return;
-  review = { key, p: 0, data: null, i: 0, tried: null, g: null };
-  const mine = review; ask('review', c, { side: c.me === 'w' ? 0 : 8 }, p => { mine.p = p; const b = $('.meter i'); if (b) b.style.width = p * 100 + '%'; }).then(d => { mine.data = d || { moments: [], good: 0, total: 0, failed: true }; render(); });
+  const c = past, key = posKey({ ...c, kind: 'r' }); if (review?.key === key) return;
+  const mine = review = { key, p: 0, data: null, view: 'all', i: 0, at: c.moves.length, step: 0, tried: null }, kept = store.get('recap');
+  if (kept?.key === key) { mine.data = kept.data; return; }
+  ask('review', c, { side: c.me === 'w' ? 0 : 8 }, p => { mine.p = p; const b = $('.meter i'); if (b) b.style.width = p * 100 + '%'; }).then(d => { mine.data = d || { failed: true }; if (d) store.set('recap', { key, data: d }); if (review === mine && route()[0] === 'review') render(); });
+}
+const pastAt = n => { const g = new Chess(past.fen, { race: past.race }); for (const u of past.moves.slice(0, n)) g.move(u); return g; };
+// Who was ahead through the game, as a line you can tap.
+function graph(d) {
+  const n = past.moves.length, X = p => 12 + p / n * 576, Y = s => 60 - Math.tanh(s / 450) * 46, pts = d.scores.map(o => `${X(o.ply).toFixed(1)} ${Y(o.s).toFixed(1)}`), at = p => d.scores.find(o => o.ply === p)?.s ?? 0;
+  return `<figure class="graph"><figcaption>Who was ahead</figcaption><div><svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true"><path class="mid" d="M0 60H600"/><path class="cv" d="M${pts.join('L')}"/></svg>${d.moments.map((m, i) => `<button type="button" data-act="ropen" data-i="${i}" class="dot b${m.big}" style="left:${X(m.ply) / 6}%;top:${Y(at(m.ply)) / 1.2}%" aria-label="Move ${m.no}, ${SIZE[m.big].toLowerCase()}"></button>`).join('')}<span class="up">You</span><span class="dn">${esc(past.foe || 'Opponent')}</span></div></figure>`;
+}
+function recapAll(r, back) {
+  const d = r.data, ms = d.moments, g = pastAt(r.at), side = past.me, last = past.moves[r.at - 1], n = past.moves.length, here = ms.findIndex(m => m.ply === r.at - 1), o = past.over;
+  const b4 = r.at ? pastAt(r.at - 1) : null, mineLast = b4 && turnOf(b4) === side, words = b4 ? `${Math.ceil((r.at + (new Chess(past.fen).turn ? 1 : 0)) / 2)}. ${mineLast ? 'You' : past.foe || 'Opponent'}: ${sayMove(b4, b4.find(last))}.` : 'The start of the game.';
+  return `<div class="page learn recap whole">${back}<article class="split"><div class="side"><div class="mat">${board(g, { flip: side === 'b', last, live: false, names: true })}</div><div class="steps"><button class="btn small" data-act="rat" data-n="0" aria-label="To the start" ${r.at ? '' : 'disabled'}>Start</button><button class="btn small" data-act="rat" data-n="${r.at - 1}" ${r.at ? '' : 'disabled'}>Back</button><button class="btn small" data-act="rat" data-n="${r.at + 1}" ${r.at < n ? '' : 'disabled'}>Forward</button><button class="btn small" data-act="rat" data-n="${n}" ${r.at < n ? '' : 'disabled'}>End</button></div><p class="now" role="status">${esc(words)}${here >= 0 ? ` <button class="link" data-act="ropen" data-i="${here}">See the better move</button>` : ''}</p></div>
+    <div class="text sum"><h1>${o ? (o.result === 'draw' ? 'It was a draw' : o.result === side ? 'You won this one' : `${esc(past.foe || 'Your opponent')} won this one`) : 'Your game'}</h1>
+    <p class="lead">${d.good} of your ${d.total} moves were good. ${ms.length ? `${ms.length === 1 ? 'There was one point' : `There were ${ms.length} points`} where another move was clearly better.` : 'There was no point where another move was clearly better. Try a tougher opponent.'}</p>
+    ${ms.length ? '<div class="btns"><button class="btn main" data-act="ropen" data-i="0">Show me the better moves</button><button class="btn" data-act="rquiz">Quiz me instead</button></div>' : ''}</div>
+    <div class="text more">${d.scores.length > 2 ? graph(d) : ''}
+    ${ms.length ? `<ol class="mlist">${ms.map((m, i) => `<li><button type="button" data-act="ropen" data-i="${i}"><span class="mv">Move ${m.no}<i class="b${m.big}">${SIZE[m.big]}</i></span><span>You played ${esc(m.playedSay)}.</span><b>Better: ${esc(m.bestSay)}.</b></button></li>`).join('')}</ol>` : ''}
+    ${d.nice?.length ? `<h2 class="group">Good moves you found</h2><ul class="plan">${d.nice.map(m => `<li>Move ${m.no}, ${esc(m.say)}. ${esc(m.why)}</li>`).join('')}</ul>` : ''}
+    <div class="nav">${past.table ? `<a class="btn" href="#t/${esc(past.table)}">Back to your game</a>` : `<button class="btn ${ms.length ? '' : 'main'}" data-act="setup">Play again</button>`}</div></div></article></div>`;
+}
+function recapOne(r, back) {
+  const ms = r.data.moments, m = ms[r.i], g = new Chess(m.fen), side = turnOf(g), k = r.step, L = m.line; for (const x of L.slice(0, k)) g.move(x.u);
+  const foe = past.foe || 'your opponent', last = r.i === ms.length - 1;
+  return `<div class="page learn recap">${back}<article class="split"><div class="side"><div class="mat">${board(g, { flip: side === 'b', live: false, names: true, last: k ? L[k - 1].u : m.ply ? past.moves[m.ply - 1] : null, arrows: k ? [] : [[m.played.slice(0, 2), m.played.slice(2, 4), 'red'], [m.best.slice(0, 2), m.best.slice(2, 4)]] })}</div>
+    ${k ? `<div class="steps"><button class="btn small" data-act="rstep" data-n="0">Back to your move</button><button class="btn small" data-act="rstep" data-n="${k + 1}" ${k < L.length ? '' : 'disabled'}>Next move</button></div><p class="now" role="status">${k % 2 ? 'You' : esc(cap1(foe))}: ${esc(L[k - 1].say)}.${k === L.length ? ' That\'s as far as this goes.' : ''}</p>` : `<div class="steps"><button class="btn small" data-act="rstep" data-n="1">Play the better move</button></div>`}</div>
+    <div class="text"><p class="kicker">Move ${m.no}, ${r.i + 1} of ${ms.length}</p><h1>${SIZE[m.big]}</h1>
+    <div class="cmp was"><h2><i class="ln-r"></i>You played ${esc(m.playedSay)}</h2><p>${esc(m.cost)}</p></div>
+    <div class="cmp better"><h2><i class="ln-g"></i>Better was ${esc(m.bestSay)}</h2><p>${esc(m.why)}</p></div>
+    <div class="nav">${r.i ? '<button class="btn" data-act="rback">Back</button>' : '<span></span>'}<button class="btn main" data-act="rnext">${last ? 'Whole game' : 'Next one'}</button></div></div></article></div>`;
+}
+function recapQuiz(r, back) {
+  const ms = r.data.moments, m = ms[r.i], g = new Chess(m.fen), side = turnOf(g), t = r.tried, last = r.i === ms.length - 1; if (t?.u) g.move(t.u);
+  ctx = { g, side: t ? null : side, act: async u => { r.tried = { u, busy: true }; slide = u; click('move'); render(); const d = await ask('better', { fen: m.fen, race: false, moves: [] }, { u, best: m.best }); if (r.tried?.u !== u) return; r.tried = { u, d }; if (d?.ok) click('good'); if (route()[0] === 'review') render(); } };
+  const text = !t ? `You played ${m.playedSay}. ${m.cost}` : t.show ? `${cap1(m.bestSay)}. ${m.why}` : t.busy ? 'Checking.' : !t.d ? 'That couldn\'t be checked. Try again.' : t.d.ok ? `Yes, ${t.d.say}. ${t.d.why}` : `${cap1(t.d.say)} isn't it. ${t.d.cost}`;
+  return `<div class="page learn">${back}<article class="split"><div class="mat">${board(g, { flip: side === 'b', last: t?.u || null, arrows: t ? [] : [[m.played.slice(0, 2), m.played.slice(2, 4), 'red']] })}</div><div class="text"><p class="kicker">Move ${m.no}, ${r.i + 1} of ${ms.length}</p><h1>${!t ? 'What would be better?' : t.show ? 'The better move' : t.busy ? 'Let\'s see' : t.d?.ok ? 'That\'s better' : 'Not quite'}</h1><p class="lead" role="status">${esc(text)}</p>${!t ? '<p class="q">The red arrow is the move you played. Find a better one on the board.</p>' : ''}
+    <div class="btns">${t && !t.busy && !t.d?.ok && !t.show ? '<button class="btn" data-act="retry">Try again</button>' : ''}${!t?.d?.ok && !t?.show && !t?.busy ? '<button class="btn" data-act="reveal">Show me</button>' : ''}</div>
+    <div class="nav">${r.i ? '<button class="btn" data-act="rback">Back</button>' : '<span></span>'}<button class="btn main" data-act="rnext">${last ? 'Whole game' : 'Next one'}</button></div></div></article></div>`;
 }
 function reviewPage() {
-  startReview(); const r = review, back = '<nav class="top"><a class="btn ghosty" href="#">Home</a></nav>'; ctx = null; if (!r) return home();
-  if (!r.data) return `<div class="page">${back}<h1>Looking back over your game</h1><p class="lead">Finding the moments that mattered most.</p><div class="meter"><i style="width:${r.p * 100}%"></i></div></div>`;
-  const ms = r.data.moments; if (!ms.length) return `<div class="page">${back}<h1>${r.data.failed ? 'That didn\'t work' : 'No big mistakes'}</h1><p class="lead">${r.data.failed ? 'The game couldn\'t be looked over. Go back and try again.' : `${r.data.good} of your ${r.data.total} moves were as good as any. Try a tougher opponent.`}</p><button class="btn main" data-act="setup">Play again</button></div>`;
-  const m = ms[r.i], g = new Chess(m.fen, { race: past.race }), side = turnOf(g), t = r.tried, after = t?.u && t.busy !== 'undo' ? (g.move(t.u), g) : g;
-  ctx = { g: after, side: t ? null : side, act: async u => { r.tried = { u, busy: true }; slide = u; click('move'); render(); const d = await ask('better', { fen: m.fen, race: past.race, moves: [] }, { u, best: m.best }); if (r.tried?.u !== u) return; r.tried = { u, d }; if (d?.ok) click('good'); render(); } };
-  const text = !t ? `You played ${m.playedSay}. ${m.cost || 'There was something much better.'}` : t.show ? `${cap1(m.bestSay)}. ${m.why}` : t.busy ? 'Checking.' : !t.d ? 'That couldn\'t be checked. Try again.' : t.d.ok ? `Yes, ${t.d.say}. ${t.d.why}` : `${cap1(t.d.say)} isn't it. ${t.d.cost}`;
-  return `<div class="page learn">${back}<article class="split"><div class="mat">${board(after, { flip: side === 'b', last: t?.u || null, arrows: t ? [] : [[m.played.slice(0, 2), m.played.slice(2, 4), 'red']] })}</div><div class="text"><p class="kicker">Key moment ${r.i + 1} of ${ms.length}, move ${g.full - (t?.u && side === 'b' ? 1 : 0)}</p><h1>${!t ? 'What would be better?' : t.show ? 'The better move' : t.busy ? 'Let\'s see' : t.d?.ok ? 'That\'s better' : 'Not quite'}</h1><p class="lead" role="status">${esc(text)}</p>${!t ? '<p class="q">The red arrow is the move you played. Find a better one on the board.</p>' : ''}
-    <div class="btns">${t && !t.busy && !t.d?.ok && !t.show ? '<button class="btn" data-act="retry">Try again</button>' : ''}${!t?.d?.ok && !t?.show && !t?.busy ? '<button class="btn" data-act="reveal">Show me</button>' : ''}</div>
-    <p class="rule">${r.data.good} of your ${r.data.total} moves were as good as any.</p>
-    <div class="nav"><button class="btn" data-act="rback" ${r.i ? '' : 'disabled'}>Back</button>${r.i < ms.length - 1 ? '<button class="btn main" data-act="rnext">Next moment</button>' : past.table ? `<a class="btn main" href="#t/${esc(past.table)}">Back to your game</a>` : '<button class="btn main" data-act="setup">Play again</button>'}</div></div></article></div>`;
+  startReview(); const r = review, back = `<nav class="top"><a class="btn ghosty" href="#">Home</a>${r.data && r.view !== 'all' ? '<button class="btn ghosty" data-act="rall">Whole game</button>' : '<span>Game recap</span>'}</nav>`; ctx = null;
+  if (!r.data) return `<div class="page">${back}<h1>Looking back over your game</h1><p class="lead">Checking each of your moves for a better one. A long game can take half a minute.</p><div class="meter"><i style="width:${r.p * 100}%"></i></div></div>`;
+  if (r.data.failed) return `<div class="page">${back}<h1>That didn't work</h1><p class="lead">The game couldn't be looked over.</p><button class="btn main" data-act="ragain">Try again</button></div>`;
+  return r.view === 'one' ? recapOne(r, back) : r.view === 'quiz' ? recapQuiz(r, back) : recapAll(r, back);
 }
+const turnPage = () => { sel = null; review.tried = null; review.step = 0; render(); scrollTo(0, 0); };
 
 /* ---------- sheets ---------- */
 let live = null;
@@ -381,7 +417,7 @@ function render() {
   app.innerHTML = p === 'learn' ? learn() : p === 'openings' ? openings() : p === 'practice' ? practice() : p === 'review' && past?.moves?.length ? reviewPage() : p === 'play' && S ? game() : p === 't' ? (V ? (V.w && V.b ? game() : lobby()) : '<div class="page"><p>Finding your game.</p></div>') : (ctx = null, home());
   if (key) [...app.querySelectorAll('[data-act]')].find(e => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true });
   const log = $('.log'); if (log) log.scrollTop = 1e6; void y;
-  if (slide) { const a = app.querySelector(`.board:not(.still) [data-s="${slide.slice(0, 2)}"]`), b = app.querySelector(`.board:not(.still) [data-s="${slide.slice(2, 4)}"] .pc`); if (a && b && !dropped && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const x = a.getBoundingClientRect(), z = b.parentElement.getBoundingClientRect(); b.animate([{ transform: `translate(${x.left - z.left}px,${x.top - z.top}px)`, zIndex: 4 }, { transform: 'none', zIndex: 4 }], { duration: 240, easing: 'ease-out' }); } slide = null; dropped = false; }
+  if (slide) { const a = app.querySelector(`.mat .board [data-s="${slide.slice(0, 2)}"]`), b = app.querySelector(`.mat .board [data-s="${slide.slice(2, 4)}"] .pc`); if (a && b && !dropped && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const x = a.getBoundingClientRect(), z = b.parentElement.getBoundingClientRect(); b.animate([{ transform: `translate(${x.left - z.left}px,${x.top - z.top}px)`, zIndex: 4 }, { transform: 'none', zIndex: 4 }], { duration: 240, easing: 'ease-out' }); } slide = null; dropped = false; }
 }
 let dropped = false;
 const A = {
@@ -409,8 +445,12 @@ const A = {
   wnext() { const l = OPENINGS.find(o => o.id === route()[1]).lines[+route()[2]]; slide = l.moves[walk.n].uci; walk.n++; click('move'); render(); }, wback() { walk.n--; render(); }, jump(d) { walk.n = +d.n; render(); },
   rewalk() { walk = null; render(); }, hint() { walk.hint = 1; sel = null; render(); },
   playon() { const o = OPENINGS.find(x => x.id === route()[1]), l = o.lines[+route()[2]], ms = l.moves.map(m => m.uci); newGame({ me: l.side, level: Math.max(2, pick.level), moves: [...ms], from: ms }); },
-  review() { const c = cur(); past = { fen: c.fen, race: c.race, moves: [...c.moves], me: c.side, table: c.kind === 'friend' ? V.code : null }; store.set('past', past); go('review'); },
-  retry() { review.tried = null; render(); }, reveal() { const m = review.data.moments[review.i]; review.tried = { u: m.best, show: true }; slide = m.best; render(); }, rnext() { review.i++; review.tried = null; sel = null; render(); scrollTo(0, 0); }, rback() { review.i--; review.tried = null; sel = null; render(); },
+  review() { keepPast(); closeSheet(); go('review'); }, lastgame() { go('review'); }, ragain() { review = null; render(); },
+  rat(d) { const to = Math.max(0, Math.min(past.moves.length, +d.n)); if (to === review.at + 1) { slide = past.moves[to - 1]; click('move'); } review.at = to; render(); },
+  ropen(d) { review.view = 'one'; review.i = +d.i; turnPage(); }, rquiz() { review.view = 'quiz'; review.i = 0; turnPage(); }, rall() { review.at = review.data.moments[review.i].ply + 1; review.view = 'all'; turnPage(); },
+  rstep(d) { const n = +d.n, m = review.data.moments[review.i]; review.step = n; if (n) { slide = m.line[n - 1].u; click('move'); } render(); },
+  rback() { if (review.i) { review.i--; turnPage(); } else A.rall(); }, rnext() { if (review.i < review.data.moments.length - 1) { review.i++; turnPage(); } else A.rall(); },
+  retry() { review.tried = null; render(); }, reveal() { const m = review.data.moments[review.i]; review.tried = { u: m.best, show: true }; slide = m.best; render(); },
 };
 const act = m => say(m);
 document.addEventListener('click', e => {

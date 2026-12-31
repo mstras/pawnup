@@ -95,12 +95,15 @@ export function reasons(g, m) {
     else if (early && !few && typeOf(m.p) === P && safe && CENTER.some(s => g.reaches(m.to, s))) add('center', 'It helps you control the center.');
     if (typeOf(m.p) === P && !m.promo && (g.race || passed(g, m.to))) { const left = us ? m.to >> 4 : 7 - (m.to >> 4); if (left <= 4 && safe) add('passed', left === 1 ? 'The pawn is one step from becoming a queen.' : g.race ? `The pawn is ${left} steps from the far side.` : `No enemy pawn can stop this one, and it's ${left} steps from becoming a queen.`); }
     if (few && typeOf(m.p) === K && !wasCheck) add('king', 'With few pieces left, your king is safe to join in.');
+    if (typeOf(m.p) === N && !g.race && !few && safe && firm(g, m.to)) add('post', 'It plants your knight on a strong square where no pawn can chase it away.');
     if (typeOf(m.p) === R && !g.race && safe && !file(g, m.to & 7) && file(g, m.from & 7)) add('file', 'The rook gets an open column with no pawns in its way.');
   } finally { g.undo(); }
   return out;
 }
 const count = g => { let n = 0; for (let s = 0; s < 120; s++) if (!(s & 0x88) && g.b[s]) n++; return n; };
 const file = (g, f) => { for (let r = 0; r < 8; r++) if ((g.b[r * 16 + f] & 7) === P) return true; return false; };
+// A square near the middle, in enemy territory, that no enemy pawn can ever attack.
+function firm(g, s) { const c = g.b[s] & 8, r = c ? 7 - (s >> 4) : s >> 4, f = s & 7, d = c ? -16 : 16; if (r < 4 || r > 5 || f < 2 || f > 5) return false; for (const x of [s - 1, s + 1]) for (let y = x + d; !(y & 0x88); y += d) if (g.b[y] === (P | (c ^ 8))) return false; return true; }
 export function passed(g, s) { const c = g.b[s] & 8, d = c ? -16 : 16; for (let x = s + d; !(x & 0x88); x += d) for (const y of [x - 1, x, x + 1]) if (!(y & 0x88) && g.b[y] === (P | (c ^ 8))) return false; return true; }
 
 // What the other side is up to, for the player about to move.
@@ -141,22 +144,55 @@ export function warn(g, m, best, { ms = 350, depth = 8 } = {}) {
   return r && { drop, uci, text: `Your opponent has a strong reply: ${say}.${isMate(r.score) && r.score > 0 ? ' It leads to checkmate.' : win?.k === 'fork' ? ' It would attack two of your pieces at once.' : ' You would end up worse off a few moves later.'}` };
 }
 
-// After a game: the moments that mattered most for one side.
+// After a game: every point where one side had a clearly better move, and what it was.
 export function review(start, moves, side, Game, progress = () => {}, ms = 140) {
-  const g = new Game(start.fen, { race: start.race }), found = [], mine = moves.filter((_, i) => ((g.turn ? 1 : 0) + i) % 2 === (side ? 1 : 0)).length; let n = 0, good = 0;
-  for (const u of moves) {
+  const g = new Game(start.fen, { race: start.race }), found = [], nice = [], scores = [], mine = moves.filter((_, i) => ((g.turn ? 1 : 0) + i) % 2 === (side ? 1 : 0)).length; let n = 0, slips = 0;
+  const soon = s => s > 0 && isMate(s) && MATE - s <= 6;
+  for (const [ply, u] of moves.entries()) {
     if (g.turn === side) {
-      const m = g.find(u), r = think(g, { ms, depth: 9 }), same = g.uci(r.best) === g.uci(m), s = same ? r.score : scoreMove(g, m, { ms, depth: 8 }), drop = Math.max(0, r.score - s);
-      if (drop < 60) good++;
-      // skip moments when the game was already decided either way
-      if (drop >= 130 && r.score > -600 && (s < 700 || isMate(r.score))) {
-        const w = warn(g, m, r.score, { ms: 200, depth: 6 }), why = reasons(g, r.best);
-        found.push({ i: g.stack.length, fen: g.fen(), played: u, playedSay: sayMove(g, m), best: g.uci(r.best), bestSay: sayMove(g, r.best), why: why.slice(0, 2).map(x => x.t).join(' ') || 'It keeps your pieces safe and working together.', cost: w?.text || '', reply: w?.uci || null, drop: Math.min(drop, 2000), score: r.score });
+      const m = g.find(u); let r = think(g, { ms, depth: 9 }), same = g.uci(r.best) === g.uci(m), s = same ? r.score : scoreMove(g, m, { ms, depth: 8 }), drop = Math.max(0, r.score - s);
+      // Skip points where the game was already decided, unless a quick checkmate was missed.
+      const live = () => r.score > -600 && (s < 700 || (soon(r.score) && !soon(s)));
+      if (drop >= 80 && live()) { // look again for longer before calling anything a mistake
+        r = think(g, { ms: ms * 3, depth: 12 }); same = g.uci(r.best) === g.uci(m); s = same ? r.score : scoreMove(g, m, { ms: ms * 3, depth: 11 }); drop = Math.max(0, r.score - s);
       }
+      scores.push({ ply, s: Math.max(-2000, Math.min(2000, r.score)) });
+      const why = reasons(g, r.best);
+      if (drop >= 80 && live()) {
+        slips++;
+        const w = warn(g, m, r.score, { ms: ms * 2, depth: 7 }), miss = why[0]?.k, big = drop >= 400 ? 3 : drop >= 180 ? 2 : 1, line = carryOn(g, r.best, ms * 2);
+        found.push({ ply, no: g.full, fen: g.fen(), played: g.uci(m), playedSay: sayMove(g, m), best: g.uci(r.best), bestSay: sayMove(g, r.best), why: why.slice(0, 2).map(x => x.t).join(' ') || (soon(r.score) ? 'It leads to checkmate very soon.' : idea(g, line)), cost: w?.text || (soon(r.score) ? 'You had a quick checkmate here.' : ['win', 'fork', 'promo', 'mate'].includes(miss) ? 'It isn\'t a disaster, but you had a chance here and it slipped by.' : answer(g, m, ms * 2)), reply: w?.uci || null, big, drop: Math.min(drop, 2000), line });
+      } else if (same && ['mate', 'win', 'fork', 'save', 'promo'].includes(why[0]?.k)) nice.push({ ply, no: g.full, say: sayMove(g, m), why: why[0].t });
       progress(++n / Math.max(1, mine));
     }
     g.move(u);
   }
-  return { moments: found.sort((a, b) => b.drop - a.drop).slice(0, 3).sort((a, b) => a.i - b.i), good, total: mine };
+  scores.push({ ply: moves.length, s: end(g, side, scores) });
+  return { moments: found.sort((a, b) => b.drop - a.drop).slice(0, 10).sort((a, b) => a.ply - b.ply), nice: nice.slice(-3), scores, good: mine - slips, total: mine };
+}
+const end = (g, side, scores) => { const o = g.over(); return o ? (o.result === 'draw' ? 0 : (o.result === 'w') === (side === 0) ? 2000 : -2000) : scores.at(-1)?.s ?? 0; };
+// A quiet better move usually prepares something. Say what comes next.
+function idea(g, line) {
+  let t = 'It keeps your pieces working together and gives your opponent fewer chances.';
+  if (line.length < 3) return t;
+  const a = [line[0], line[1]].map(x => g.move(x.u)), m = g.find(line[2].u), w = m && reasons(g, m)[0];
+  if (w) t = `The idea is ${line[2].say} next, if your opponent lets you. ${w.t}`;
+  for (const _ of a) g.undo();
+  return t;
+}
+// What the other side gets out of a move that loses nothing at once.
+const GETS = { win: 'wins material', fork: 'attacks two of your pieces at once', pin: 'pins one of your pieces', check: 'gives check', attack: 'attacks one of your pieces', save: 'gets a piece out of danger', castle: 'gets their king safe', develop: 'brings another piece into the game', center: 'takes hold of the center', post: 'gets a knight to a strong square', passed: 'pushes a pawn that\'s hard to stop', file: 'gives a rook an open column', trade: 'offers an even trade that suits them', promo: 'gets a new queen', king: 'brings their king into the game' };
+function answer(g, m, ms) {
+  g.make(m); let t = 'Your opponent gets the easier game after this.';
+  const r = g.over() ? null : think(g, { ms, depth: 9 });
+  if (r) { const k = reasons(g, r.best).find(x => GETS[x.k]); t = `Your opponent's best answer is ${sayMove(g, r.best)}${k ? `, which ${GETS[k.k]}` : ''}.`; }
+  g.undo(); return t;
+}
+// How the game might go on after a move, with sensible play from both sides.
+function carryOn(g, m, ms) {
+  const out = []; let next = m;
+  while (next && out.length < 4) { out.push({ u: g.uci(next), say: sayMove(g, next) }); g.make(next); next = g.over() || out.length > 3 ? null : think(g, { ms, depth: 8 }).best; }
+  for (const _ of out) g.undo();
+  return out;
 }
 export { cap1, list, worth };
